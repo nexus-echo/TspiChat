@@ -12,13 +12,44 @@
     "tspi:plan:approve",
     "tspi:knowledge:read",
     "tspi:knowledge:review",
-    "tspi:audit:read"
+    "tspi:audit:read",
+    "tspi:evidence:web"
   ],
   "role_scopes": {
     "patient": ["tspi:analysis:run", "tspi:plan:read", "tspi:knowledge:read", "tspi:patient:read"],
-    "clinic_staff": ["tspi:patient:read", "tspi:patient:write", "tspi:document:upload", "tspi:analysis:run", "tspi:plan:read", "tspi:knowledge:read"],
-    "clinician": ["tspi:patient:read", "tspi:patient:write", "tspi:record:write", "tspi:document:upload", "tspi:analysis:run", "tspi:plan:read", "tspi:plan:write", "tspi:plan:approve", "tspi:knowledge:read"],
-    "reviewer": ["tspi:patient:read", "tspi:patient:write", "tspi:record:write", "tspi:document:upload", "tspi:analysis:run", "tspi:plan:read", "tspi:plan:write", "tspi:plan:approve", "tspi:knowledge:read", "tspi:knowledge:review"],
+    "clinic_staff": [
+      "tspi:patient:read",
+      "tspi:patient:write",
+      "tspi:document:upload",
+      "tspi:analysis:run",
+      "tspi:plan:read",
+      "tspi:knowledge:read"
+    ],
+    "clinician": [
+      "tspi:patient:read",
+      "tspi:patient:write",
+      "tspi:record:write",
+      "tspi:document:upload",
+      "tspi:analysis:run",
+      "tspi:plan:read",
+      "tspi:plan:write",
+      "tspi:plan:approve",
+      "tspi:knowledge:read",
+      "tspi:evidence:web"
+    ],
+    "reviewer": [
+      "tspi:patient:read",
+      "tspi:patient:write",
+      "tspi:record:write",
+      "tspi:document:upload",
+      "tspi:analysis:run",
+      "tspi:plan:read",
+      "tspi:plan:write",
+      "tspi:plan:approve",
+      "tspi:knowledge:read",
+      "tspi:knowledge:review",
+      "tspi:evidence:web"
+    ],
     "auditor": ["tspi:patient:read", "tspi:plan:read", "tspi:knowledge:read", "tspi:audit:read"]
   },
   "legacy_scopes": {
