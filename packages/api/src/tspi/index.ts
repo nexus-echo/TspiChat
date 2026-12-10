@@ -7,13 +7,30 @@ export { TspiBrainError, brainUrlFromEnv, createTspiBrainClient } from './brainC
 export type {
   TspiBrainMe,
   TspiBrainClient,
+  TspiBrainUpload,
   TspiChatContext,
   TspiConfirmation,
+  TspiBrainDocument,
   TspiBrainErrorCode,
   TspiBrainClientOptions,
+  TspiBrainKnowledgeSource,
 } from './brainClient';
 export { decideTspiConfirmation, openTspiPatient, tspiActionError } from './actions';
 export type { TspiActionDeps, TspiConfirmationInput, TspiOpenPatientInput } from './actions';
+export {
+  safeFilename,
+  tspiUploadLimits,
+  uploadTspiDocument,
+  uploadTspiKnowledge,
+  TSPI_UPLOAD_DEFAULT_MAX_BYTES,
+} from './upload';
+export type {
+  TspiUploadFile,
+  TspiUploadLimits,
+  TspiUploadReceipt,
+  TspiDocumentUploadInput,
+  TspiKnowledgeUploadInput,
+} from './upload';
 export {
   brainProvisioningBody,
   brainProvisioningConfigFromEnv,

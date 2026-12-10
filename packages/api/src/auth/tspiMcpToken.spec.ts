@@ -85,6 +85,8 @@ describe('tspiMcpToken', () => {
     }
     expect(TSPI_ROLE_SCOPES.patient).not.toContain('tspi:plan:approve');
     expect(TSPI_ROLE_SCOPES.auditor).toContain('tspi:audit:read');
+    expect(TSPI_ROLE_SCOPES.clinician).toContain('tspi:knowledge:propose');
+    expect(TSPI_ROLE_SCOPES.clinic_staff).not.toContain('tspi:knowledge:propose');
   });
 
   it('keeps the WorkOS id as the engine owner id for migrated accounts', () => {
