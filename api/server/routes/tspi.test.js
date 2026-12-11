@@ -1,77 +1,124 @@
 const express = require('express');
 const request = require('supertest');
 
-const mockCallTool = jest.fn();
+const mockCreatePdf = jest.fn();
+const mockUploadDocument = jest.fn();
+const mockUploadKnowledge = jest.fn();
+let mockConfig = {};
 
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
   generateCheckAccess: jest.fn(() => (_req, _res, next) => next()),
+  createTspiReportPdf: (...args) => mockCreatePdf(...args),
+  uploadTspiDocument: (...args) => mockUploadDocument(...args),
+  uploadTspiKnowledge: (...args) => mockUploadKnowledge(...args),
 }));
 jest.mock('~/server/middleware', () => ({
   requireJwtAuth: (req, _res, next) => {
     req.user = { id: 'user-1', role: 'USER' };
     next();
   },
-  configMiddleware: (_req, _res, next) => next(),
+  configMiddleware: (req, _res, next) => {
+    req.config = mockConfig;
+    next();
+  },
 }));
-jest.mock('~/server/services/OpenIDSessionRefresh', () => ({
-  createOpenIDSessionTokenProvider: jest.fn(() => null),
-}));
-jest.mock('~/config', () => ({
-  getMCPManager: () => ({ callTool: (...args) => mockCallTool(...args) }),
-  getFlowStateManager: jest.fn(() => ({})),
-}));
-jest.mock('~/cache', () => ({ getLogStores: jest.fn(() => ({})) }));
+jest.mock('~/server/controllers/UserController', () => ({ deleteUserAccount: jest.fn() }));
+jest.mock('~/server/services/Config', () => ({ getAppConfig: jest.fn() }));
 jest.mock('~/models', () => ({ getRoleByName: jest.fn() }));
 
 const REPORT_ID = '0f34c5c43a2a499598bef3a73e7aeb54';
-const plan = {
-  id: REPORT_ID,
-  case_id: 'TSPI-261008-0214-01',
-  status: 'draft',
-  payload: { report_markdown: '### Overview\n* item', modules: [] },
-};
 
 const app = express();
 app.use('/api/tspi', require('./tspi'));
 
 describe('GET /api/tspi/reports/:reportId/pdf', () => {
-  beforeEach(() => mockCallTool.mockReset());
+  const { TspiReportError } = jest.requireActual('@librechat/api');
 
-  it('returns a PDF built from the user’s TSPI tool call', async () => {
-    mockCallTool.mockImplementation(async ({ toolName }) =>
-      toolName === 'tspi_whoami'
-        ? ['{"identity":{"role":"clinician"}}', undefined]
-        : [JSON.stringify(plan), undefined],
-    );
+  beforeEach(() => mockCreatePdf.mockReset());
+
+  it('returns the PDF the Brain made for the signed-in user', async () => {
+    mockCreatePdf.mockResolvedValue({
+      filename: `TSPI_${REPORT_ID}_DRAFT.pdf`,
+      buffer: Buffer.from('%PDF-1.7'),
+    });
 
     const res = await request(app).get(`/api/tspi/reports/${REPORT_ID}/pdf`);
 
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
-    expect(res.headers['content-disposition']).toContain(
-      `TSPI_TSPI-261008-0214-01_${REPORT_ID}_DRAFT.pdf`,
-    );
-    expect(mockCallTool).toHaveBeenCalledWith(
-      expect.objectContaining({
-        serverName: 'tspi',
-        toolName: 'tspi_get_treatment_plan',
-        toolArguments: { report_id: REPORT_ID },
-        user: expect.objectContaining({ id: 'user-1' }),
-      }),
-    );
+    expect(res.headers['content-disposition']).toContain(`TSPI_${REPORT_ID}_DRAFT.pdf`);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(mockCreatePdf).toHaveBeenCalledWith(REPORT_ID, expect.any(Object));
   });
 
-  it('maps engine errors to HTTP statuses', async () => {
-    mockCallTool.mockResolvedValue(['{"error":"Report not found"}', undefined]);
+  it('maps report errors to HTTP statuses', async () => {
+    mockCreatePdf.mockRejectedValue(new TspiReportError('not_found', 'Report not found'));
     const res = await request(app).get(`/api/tspi/reports/${REPORT_ID}/pdf`);
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'not_found' });
   });
 
-  it('returns 502 when the MCP call fails', async () => {
-    mockCallTool.mockRejectedValue(new Error('connection refused'));
+  it('returns 502 when the Brain call fails', async () => {
+    mockCreatePdf.mockRejectedValue(new Error('connection refused'));
     const res = await request(app).get(`/api/tspi/reports/${REPORT_ID}/pdf`);
     expect(res.status).toBe(502);
+  });
+});
+
+describe('TSPI upload routes', () => {
+  const { TspiBrainError } = jest.requireActual('@librechat/api');
+
+  beforeEach(() => {
+    mockUploadDocument.mockReset();
+    mockUploadKnowledge.mockReset();
+    mockConfig = {};
+  });
+
+  it('passes one in-memory file, the form fields and the limits to the upload module', async () => {
+    mockUploadKnowledge.mockResolvedValue({ target: 'knowledge', id: 's-1', stage: 'queued' });
+    mockConfig = { tspi: { uploads: { knowledgeEnabled: true } } };
+
+    const res = await request(app)
+      .post('/api/tspi/knowledge')
+      .field('conversationId', 'cnv-1')
+      .field('title', 'Formula K')
+      .field('attestedNoPatientData', 'true')
+      .attach('file', Buffer.from('# Formula K'), {
+        filename: 'k.md',
+        contentType: 'text/markdown',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ target: 'knowledge', id: 's-1', stage: 'queued' });
+    const [user, body, file, limits] = mockUploadKnowledge.mock.calls[0];
+    expect(user).toEqual(expect.objectContaining({ id: 'user-1' }));
+    expect(body).toEqual(expect.objectContaining({ conversationId: 'cnv-1', title: 'Formula K' }));
+    expect(file.buffer.toString()).toBe('# Formula K');
+    expect(file.originalname).toBe('k.md');
+    expect(limits).toEqual({ documents: true, knowledge: true, maxBytes: 20 * 1024 * 1024 });
+  });
+
+  it('refuses a file over tspi.uploads.maxBytes before the upload module runs', async () => {
+    mockConfig = { tspi: { uploads: { maxBytes: 10 } } };
+    const res = await request(app)
+      .post('/api/tspi/documents')
+      .field('conversationId', 'cnv-1')
+      .attach('file', Buffer.alloc(64), { filename: 'big.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: 'too_large' });
+    expect(mockUploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("returns the Brain's problem code and nothing else", async () => {
+    mockUploadDocument.mockRejectedValue(
+      new TspiBrainError('conflict', 409, 'Another patient is open', 'PATIENT_CONTEXT_MISMATCH'),
+    );
+    const res = await request(app)
+      .post('/api/tspi/documents')
+      .field('conversationId', 'cnv-1')
+      .attach('file', Buffer.from('%PDF-'), { filename: 'r.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'PATIENT_CONTEXT_MISMATCH' });
   });
 });

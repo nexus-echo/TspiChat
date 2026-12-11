@@ -1,5 +1,6 @@
 import type { AxiosResponse } from 'axios';
 import type {
+  TTspiUploadReceipt,
   TTspiAdminUserUpdate,
   TTspiAdminUsersResponse,
   TTspiAdminUserMutation,
@@ -917,6 +918,14 @@ export const openTspiPatient = (body: {
   patientId: string;
 }): Promise<{ patient: { id: string; patient_number: string } | null }> =>
   request.post(endpoints.tspiOpenPatient(), body);
+
+/** The TSPI upload button (M08): a document for the patient open in this chat. */
+export const uploadTspiDocument = (data: FormData): Promise<TTspiUploadReceipt> =>
+  request.postMultiPart(endpoints.tspiDocuments(), data);
+
+/** tspi_upload_knowledge (M15): a knowledge document, which waits for a knowledge reviewer. */
+export const uploadTspiKnowledge = (data: FormData): Promise<TTspiUploadReceipt> =>
+  request.postMultiPart(endpoints.tspiKnowledge(), data);
 
 export const getCodeOutputDownload = async (url: string): Promise<AxiosResponse> => {
   return request.getResponse(url, {

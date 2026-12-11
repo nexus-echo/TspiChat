@@ -1,6 +1,6 @@
 /**
  * TspiChat's click routes to the TSPI Brain (M04): Confirm / Cancel on a pending change, and Open
- * on a patient. The browser intercepts these panel buttons (`client/src/utils/tspi.ts`) and posts
+ * on a patient (file uploads, which share `brainFor`, are in `upload.ts`). The browser intercepts these panel buttons (`client/src/utils/tspi.ts`) and posts
  * them here instead of to the model; the route checks the user owns the conversation and calls
  * the Brain with an aud=tspi-api token carrying that conversation (`cnv`).
  */
@@ -31,7 +31,8 @@ export interface TspiOpenPatientInput {
 
 const userIdOf = (user: TspiTokenUser): string => String(user.id ?? user._id ?? '');
 
-async function brainFor(
+/** The Brain client for this user and conversation, after checking they own it. */
+export async function brainFor(
   user: TspiTokenUser,
   conversationId: unknown,
   deps: TspiActionDeps,

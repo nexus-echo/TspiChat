@@ -2689,6 +2689,10 @@ export type LangfuseConfig = z.infer<typeof langfuseConfigSchema>;
  * - `require2FARoles`: TSPI roles (`tspiRole`) that need 2FA, plus `ADMIN` for LibreChat admins.
  * - `defaultRole`: the TSPI role of a signed-in user whose account has no `tspiRole` (for example
  *   everyone who signs up). Unset: no TSPI access until an admin sets a role.
+ * - `uploads` (M08, M15): the chat's upload routes to the TSPI Brain. `enabled`: patient documents
+ *   through the TSPI upload button (default on). `knowledgeEnabled`: knowledge documents through
+ *   `tspi_upload_knowledge` (default off). `maxBytes`: the largest file (default 20 MB; the Brain
+ *   has its own limit, DOCUMENT_MAX_BYTES).
  * Chat retention uses LibreChat's own `interface.retentionMode: all` + `generalChatRetention`.
  */
 export const tspiRoleSchema = z.enum([
@@ -2701,8 +2705,22 @@ export const tspiRoleSchema = z.enum([
 
 export type TTspiRole = z.infer<typeof tspiRoleSchema>;
 
+export const tspiUploadsSchema = z.object({
+  enabled: z.boolean().optional(),
+  knowledgeEnabled: z.boolean().optional(),
+  maxBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(100 * 1024 * 1024)
+    .optional(),
+});
+
+export type TTspiUploads = z.infer<typeof tspiUploadsSchema>;
+
 export const tspiConfigSchema = z.object({
   require2FA: z.boolean().optional(),
+  uploads: tspiUploadsSchema.optional(),
   defaultRole: tspiRoleSchema.optional(),
   require2FARoles: z
     .array(z.enum(['clinic_staff', 'clinician', 'reviewer', 'auditor', 'patient', 'ADMIN']))

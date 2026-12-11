@@ -445,6 +445,10 @@ export const tspiConfirmation = (confirmationId: string) =>
 
 export const tspiOpenPatient = () => `${BASE_URL}/api/tspi/chat-context/open`;
 
+export const tspiDocuments = () => `${BASE_URL}/api/tspi/documents`;
+
+export const tspiKnowledge = () => `${BASE_URL}/api/tspi/knowledge`;
+
 export const tspiAdminUsers = () => `${BASE_URL}/api/tspi/users`;
 
 export const tspiAdminUser = (userId: string) =>

@@ -78,6 +78,95 @@ export function getTspiOpenPatient(result: UIActionResult): TspiOpenPatientActio
   return { patientId: id, patientNumber: typeof number === 'string' ? number : undefined };
 }
 
+export type TspiUploadTarget = 'patient_document' | 'knowledge';
+
+export interface TspiUploadAction {
+  target: TspiUploadTarget;
+  filename: string;
+  mime: string;
+  dataB64: string;
+  /** Form fields for TspiChat's upload route, in its names (camelCase). */
+  fields: Record<string, string>;
+}
+
+const UPLOAD_INTENTS: Record<string, TspiUploadTarget> = {
+  'tspi.upload_document': 'patient_document',
+  'tspi.upload_knowledge': 'knowledge',
+};
+/** 100 MB of file as base64; the server applies the real limit (`tspi.uploads.maxBytes`). */
+const MAX_B64 = Math.ceil((100 * 1024 * 1024 * 4) / 3);
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined;
+
+function uploadFields(
+  target: TspiUploadTarget,
+  p: Record<string, unknown>,
+): Record<string, string> {
+  const picked: Record<string, string | undefined> =
+    target === 'patient_document'
+      ? { patientId: text(p.patient_id), kind: text(p.kind), title: text(p.title) }
+      : {
+          kind: text(p.kind),
+          title: text(p.title),
+          collection: text(p.collection),
+          evidenceLevel: text(p.evidence_level),
+          replaces: text(p.replaces),
+          citation:
+            p.citation && typeof p.citation === 'object' ? JSON.stringify(p.citation) : undefined,
+          attestedNoPatientData: p.attested_no_patient_data === true ? 'true' : undefined,
+        };
+  const fields: Record<string, string> = {};
+  for (const [key, value] of Object.entries(picked)) {
+    if (value !== undefined) {
+      fields[key] = value;
+    }
+  }
+  return fields;
+}
+
+/**
+ * Recognizes a TSPI upload panel's Upload click (M08 patient document, M15 knowledge). The file
+ * goes to TspiChat's own route and on to the TSPI Brain, never to the model.
+ */
+export function getTspiUpload(result: UIActionResult): TspiUploadAction | undefined {
+  if (result.type !== 'intent') {
+    return undefined;
+  }
+  const target = UPLOAD_INTENTS[result.payload.intent ?? ''];
+  const params = result.payload.params;
+  if (!target || !params) {
+    return undefined;
+  }
+  const data = params.data_b64;
+  const filename = text(params.filename);
+  if (typeof data !== 'string' || !data || data.length > MAX_B64 || !BASE64.test(data)) {
+    return undefined;
+  }
+  if (!filename) {
+    return undefined;
+  }
+  const mime = text(params.mime) ?? 'application/octet-stream';
+  return { target, filename, mime, dataB64: data, fields: uploadFields(target, params) };
+}
+
+/** The multipart body for TspiChat's upload route: the decoded file plus the form fields. */
+export function tspiUploadForm(action: TspiUploadAction, conversationId: string): FormData {
+  const binary = atob(action.dataB64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const form = new FormData();
+  form.append('conversationId', conversationId);
+  for (const [key, value] of Object.entries(action.fields)) {
+    form.append(key, value);
+  }
+  form.append('file', new Blob([bytes], { type: action.mime }), action.filename);
+  return form;
+}
+
 /** A TSPI intent this chat handles itself; never forwarded to the model, even when malformed. */
 export function isTspiIntent(result: UIActionResult): boolean {
   return result.type === 'intent' && /^tspi\./.test(result.payload.intent ?? '');

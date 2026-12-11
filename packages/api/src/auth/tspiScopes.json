@@ -12,6 +12,7 @@
     "tspi:plan:approve",
     "tspi:knowledge:read",
     "tspi:knowledge:review",
+    "tspi:knowledge:propose",
     "tspi:audit:read",
     "tspi:evidence:web"
   ],
@@ -35,6 +36,7 @@
       "tspi:plan:write",
       "tspi:plan:approve",
       "tspi:knowledge:read",
+      "tspi:knowledge:propose",
       "tspi:evidence:web"
     ],
     "reviewer": [
@@ -48,6 +50,7 @@
       "tspi:plan:approve",
       "tspi:knowledge:read",
       "tspi:knowledge:review",
+      "tspi:knowledge:propose",
       "tspi:evidence:web"
     ],
     "auditor": ["tspi:patient:read", "tspi:plan:read", "tspi:knowledge:read", "tspi:audit:read"]

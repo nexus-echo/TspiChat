@@ -1,8 +1,9 @@
 /**
  * TSPI Brain REST client for TspiChat's own server routes (M04).
  *
- * The PDF download (M11 report), the Confirm / Cancel click on a pending change, and the Open click on a
- * patient do not go through the model or an MCP tool. The route calls the Brain directly with a
+ * The PDF download (M11 report), the Confirm / Cancel click on a pending change, the Open click on a
+ * patient and file uploads (M08 patient documents, M15 knowledge) do not go through the model or an
+ * MCP tool. The route calls the Brain directly with a
  * token minted for the signed-in user with `aud=tspi-api`, which the Brain accepts without the
  * MCP's service key and which no tool call can carry. The token also carries the conversation
  * (`cnv`), so a Confirm or Open applies to the chat it was clicked in.
@@ -62,6 +63,28 @@ export interface TspiChatContext {
   opened_at: string | null;
 }
 
+/** One file for the Brain's multipart upload routes, with the form fields to send beside it. */
+export interface TspiBrainUpload {
+  buffer: Buffer;
+  filename: string;
+  mime: string;
+  fields: Record<string, string>;
+}
+
+/** The part of the Brain's patient-document answer the chat reads (M08). */
+export interface TspiBrainDocument {
+  id: string;
+  duplicate?: boolean;
+  current_version?: { ingestion_status?: string } | null;
+}
+
+/** The part of the Brain's knowledge-source answer the chat reads (M15). */
+export interface TspiBrainKnowledgeSource {
+  id: string;
+  stage?: string;
+  duplicate?: boolean;
+}
+
 export function brainUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string | null {
   const url = (env.TSPI_BRAIN_URL || '').trim();
   return url ? url.replace(/\/+$/, '') : null;
@@ -96,6 +119,21 @@ export interface TspiBrainClient {
     decision: 'confirm' | 'cancel',
     payloadSha256: string,
   ): Promise<TspiConfirmation>;
+  /** A document for the patient open in this conversation (M08). */
+  uploadPatientDocument(file: TspiBrainUpload): Promise<TspiBrainDocument>;
+  /** A knowledge document; it waits for a knowledge reviewer before it is used (M15). */
+  uploadKnowledge(file: TspiBrainUpload): Promise<TspiBrainKnowledgeSource>;
+}
+
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+function formOf(file: TspiBrainUpload): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(file.fields)) {
+    form.append(key, value);
+  }
+  form.append('file', new Blob([new Uint8Array(file.buffer)], { type: file.mime }), file.filename);
+  return form;
 }
 
 export function createTspiBrainClient(
@@ -110,6 +148,7 @@ export function createTspiBrainClient(
     path: string,
     body?: unknown,
     accept = 'application/json',
+    timeoutMs = options.timeoutMs ?? 30_000,
   ): Promise<Response> {
     if (!baseUrl) {
       throw new TspiBrainError('not_configured', 503, 'TSPI_BRAIN_URL is not set');
@@ -118,6 +157,13 @@ export function createTspiBrainClient(
       audience: 'api',
       conversationId: options.conversationId,
     });
+    const form = body instanceof FormData;
+    let payload: BodyInit | undefined;
+    if (form) {
+      payload = body;
+    } else if (body !== undefined) {
+      payload = JSON.stringify(body);
+    }
     let res: Response;
     try {
       res = await doFetch(`${baseUrl}${path}`, {
@@ -125,10 +171,10 @@ export function createTspiBrainClient(
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: accept,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+        body: payload,
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new TspiBrainError('unavailable', 502, 'TSPI Brain is unreachable');
@@ -151,6 +197,11 @@ export function createTspiBrainClient(
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     return (await (await send(method, path, body)).json()) as T;
+  }
+
+  async function postForm<T>(path: string, file: TspiBrainUpload): Promise<T> {
+    const res = await send('POST', path, formOf(file), 'application/json', UPLOAD_TIMEOUT_MS);
+    return (await res.json()) as T;
   }
 
   return {
@@ -194,5 +245,11 @@ export function createTspiBrainClient(
         payload_sha256: payloadSha256,
       });
     },
+    /** A document for the patient open in this conversation (M08). */
+    uploadPatientDocument: (file: TspiBrainUpload) =>
+      postForm<TspiBrainDocument>('/api/v2/chat-contexts/current/documents', file),
+    /** A knowledge document; it waits for a knowledge reviewer before it is used (M15). */
+    uploadKnowledge: (file: TspiBrainUpload) =>
+      postForm<TspiBrainKnowledgeSource>('/api/v2/knowledge/documents', file),
   };
 }

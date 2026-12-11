@@ -96,6 +96,14 @@ export type TTspiAdminUserUpdate = {
   };
 };
 
+/** What the chat learns about a file it sent to the TSPI Brain (M08, M15): an id and a stage. */
+export type TTspiUploadReceipt = {
+  target: 'patient_document' | 'knowledge';
+  id: string;
+  stage: string;
+  duplicate: boolean;
+};
+
 export type TTspiAdminUserMutation = {
   user: TTspiAdminUser;
   /** Set when the chat change saved but the Brain call failed. */

@@ -1,3 +1,4 @@
+const multer = require('multer');
 const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const { Permissions, PermissionTypes } = require('librechat-data-provider');
@@ -5,6 +6,9 @@ const {
   TspiReportError,
   openTspiPatient,
   tspiActionError,
+  tspiUploadLimits,
+  uploadTspiDocument,
+  uploadTspiKnowledge,
   generateCheckAccess,
   createTspiReportPdf,
   createTspiBrainClient,
@@ -98,6 +102,54 @@ router.post(
       return res.status(status).json(body);
     }
   },
+);
+
+/**
+ * One file in memory (never on disk), up to `tspi.uploads.maxBytes`. Logic and checks live in
+ * `uploadTspiDocument` / `uploadTspiKnowledge` (packages/api/src/tspi/upload.ts).
+ */
+const oneFile = (req, res, next) => {
+  const { maxBytes } = tspiUploadLimits(req.config?.tspi);
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: maxBytes, files: 1 } }).single(
+    'file',
+  )(req, res, (error) => {
+    if (!error) {
+      return next();
+    }
+    const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+    return res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? 'too_large' : 'invalid' });
+  });
+};
+
+const uploadRoute = (label, upload) => async (req, res) => {
+  try {
+    const limits = tspiUploadLimits(req.config?.tspi);
+    return res.status(201).json(await upload(req.user, req.body, req.file, limits, actionDeps));
+  } catch (error) {
+    const { status, body } = tspiActionError(error);
+    logger.warn(`[TSPI ${label}] ${status} ${body.error}`);
+    return res.status(status).json(body);
+  }
+};
+
+/** M08: a document for the patient open in this chat (the TSPI upload button). */
+router.post(
+  '/documents',
+  requireJwtAuth,
+  configMiddleware,
+  checkMCPUse,
+  oneFile,
+  uploadRoute('upload', uploadTspiDocument),
+);
+
+/** M15: a knowledge document (tspi_upload_knowledge); it waits for a knowledge reviewer. */
+router.post(
+  '/knowledge',
+  requireJwtAuth,
+  configMiddleware,
+  checkMCPUse,
+  oneFile,
+  uploadRoute('knowledge upload', uploadTspiKnowledge),
 );
 
 /** TSPI admin Users page (chat ADMIN only): accounts, TSPI roles and Brain access. */

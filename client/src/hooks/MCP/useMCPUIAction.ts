@@ -3,10 +3,12 @@ import { useParams } from 'react-router-dom';
 import { useToastContext } from '@librechat/client';
 import { dataService } from 'librechat-data-provider';
 import type { UIActionResult } from '@mcp-ui/client';
-import type { TspiConfirmationAction, TspiOpenPatientAction } from '~/utils/tspi';
+import type { TspiUploadAction, TspiOpenPatientAction, TspiConfirmationAction } from '~/utils/tspi';
 import {
   saveBlob,
   isTspiIntent,
+  getTspiUpload,
+  tspiUploadForm,
   getTspiPdfReportId,
   getTspiOpenPatient,
   getTspiConfirmation,
@@ -41,6 +43,38 @@ const problemCode = (error: unknown): string | undefined => {
   return typeof data?.error === 'string' ? data.error : undefined;
 };
 
+type UploadErrorKey =
+  | 'com_ui_tspi_upload_too_large'
+  | 'com_ui_tspi_upload_type'
+  | 'com_ui_tspi_upload_attest'
+  | 'com_ui_tspi_upload_disabled'
+  | 'com_ui_tspi_upload_patient_changed'
+  | 'com_ui_tspi_action_forbidden'
+  | 'com_ui_tspi_upload_error';
+
+const UPLOAD_ERRORS: Record<string, UploadErrorKey> = {
+  too_large: 'com_ui_tspi_upload_too_large',
+  unsupported_type: 'com_ui_tspi_upload_type',
+  attestation_required: 'com_ui_tspi_upload_attest',
+  uploads_disabled: 'com_ui_tspi_upload_disabled',
+  NO_ACTIVE_PATIENT: 'com_ui_tspi_upload_patient_changed',
+  PATIENT_CONTEXT_MISMATCH: 'com_ui_tspi_upload_patient_changed',
+};
+
+const uploadErrorKey = (error: unknown): UploadErrorKey => {
+  const known = UPLOAD_ERRORS[problemCode(error) ?? ''];
+  if (known) {
+    return known;
+  }
+  if (getResponseStatus(error) === 413) {
+    return 'com_ui_tspi_upload_too_large';
+  }
+  if (getResponseStatus(error) === 403) {
+    return 'com_ui_tspi_action_forbidden';
+  }
+  return 'com_ui_tspi_upload_error';
+};
+
 const actionErrorKey = (error: unknown): ActionErrorKey => {
   const code = problemCode(error);
   if (code === 'CONFIRMATION_EXPIRED') {
@@ -57,9 +91,11 @@ const actionErrorKey = (error: unknown): ActionErrorKey => {
 };
 
 /**
- * Handles actions from embedded MCP UI resources. TSPI's Download PDF, Open (a patient) and
- * Confirm / Cancel (a pending change) go straight to TspiChat's server, which calls the TSPI Brain;
- * the model never sees those clicks and cannot make them. Every other action is sent to the model.
+ * Handles actions from embedded MCP UI resources. TSPI's Download PDF, Open (a patient), Confirm /
+ * Cancel (a pending change) and Upload (a patient document or a knowledge document, with its file)
+ * go straight to TspiChat's server, which calls the TSPI Brain; the model never sees those clicks
+ * or files and cannot make them. After an upload it is told only the id and the stage. Every other
+ * action is sent to the model.
  */
 export function useMCPUIAction() {
   const localize = useLocalize();
@@ -149,6 +185,37 @@ export function useMCPUIAction() {
     [ask, localize, once, showToast],
   );
 
+  const upload = useCallback(
+    (action: TspiUploadAction, convoId: string) =>
+      once(`upload:${action.target}:${action.filename}`, async () => {
+        const knowledge = action.target === 'knowledge';
+        showToast({ message: localize('com_ui_tspi_upload_sending'), status: 'info' });
+        try {
+          const form = tspiUploadForm(action, convoId);
+          const receipt = knowledge
+            ? await dataService.uploadTspiKnowledge(form)
+            : await dataService.uploadTspiDocument(form);
+          showToast({
+            message: localize(
+              knowledge ? 'com_ui_tspi_upload_knowledge_sent' : 'com_ui_tspi_upload_document_sent',
+            ),
+            status: 'success',
+          });
+          ask({
+            text: localize(
+              knowledge
+                ? 'com_ui_tspi_message_knowledge_uploaded'
+                : 'com_ui_tspi_message_document_uploaded',
+              { 0: receipt.id, 1: receipt.stage },
+            ),
+          });
+        } catch (error) {
+          showToast({ message: localize(uploadErrorKey(error)), status: 'error' });
+        }
+      }),
+    [ask, localize, once, showToast],
+  );
+
   return useCallback(
     async (result: UIActionResult) => {
       const reportId = getTspiPdfReportId(result);
@@ -167,8 +234,12 @@ export function useMCPUIAction() {
       if (convoId && open) {
         return openPatient(open, convoId);
       }
+      const file = getTspiUpload(result);
+      if (convoId && file) {
+        return upload(file, convoId);
+      }
       showToast({ message: localize('com_ui_tspi_action_error'), status: 'error' });
     },
-    [ask, conversationId, decide, downloadReport, localize, openPatient, showToast],
+    [ask, conversationId, decide, downloadReport, localize, openPatient, showToast, upload],
   );
 }

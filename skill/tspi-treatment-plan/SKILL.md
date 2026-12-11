@@ -1,6 +1,6 @@
 ---
 name: tspi-treatment-plan
-description: Work on TSPI patient records through TSPI Brain (v2): open a patient by click, add lab reports and clinical entries, screen red flags, run the analysis with its follow-up questions, build treatment plans step by step, approve them through a Confirm panel, make PDF reports, record outcomes, and answer questions from TSPI knowledge and the patient's history. Patients see their own analysis only. Use for every TSPI request.
+description: Work on TSPI patient records through TSPI Brain (v2): open a patient by click, add lab reports and clinical entries, screen red flags, run the analysis with its follow-up questions, build treatment plans step by step, approve them through a Confirm panel, make PDF reports, record outcomes, answer questions from TSPI knowledge and the patient's history, and add documents to TSPI knowledge for review. Patients see their own analysis only. Use for every TSPI request.
 always-apply: true
 ---
 
@@ -271,6 +271,48 @@ https://tspi-main.vercel.app/contact".
 Knowledge reviewers: `search_modules_mcp_tspi`, `registries_mcp_tspi`,
 `review_registry_mcp_tspi` and `review_knowledge_mcp_tspi` (pending changes confirmed by click).
 Always say when a module is provisional.
+
+---
+
+## K. Adding knowledge (clinicians and knowledge reviewers)
+
+- When a doctor wants to add a research paper, guideline, formula or product monograph, safety
+  note or protocol to TSPI knowledge, call `upload_knowledge_mcp_tspi` in the same reply (with
+  `kind` and a `title` if they gave one). It shows a form: the doctor picks the file, fills in the
+  source (authors, year, DOI or link) and ticks that it has no patient details. The file goes
+  straight to TSPI Brain, never through you. Never describe the form without calling the tool.
+- A patient's own lab reports, letters or scans are **not** knowledge: use
+  `upload_document_mcp_tspi` for the open patient instead. If unsure which one they mean, ask.
+- After the chat reports the `source id`, call `documents_mcp_tspi` with `action=status` and that
+  `source_id`. Say plainly: a doctor's upload waits for a TSPI knowledge reviewer, and it is not
+  used in answers, analyses or plans until it is published. `action=my_knowledge` lists the
+  doctor's uploads with their stage and the reviewer's reason.
+- A new version of an existing document: pass its `source_id` as `replaces`.
+- **Knowledge reviewers:** `review_knowledge_mcp_tspi` `action=queue`, then `action=preview` for a
+  document before deciding; show what was read, the findings and how search results would change.
+  If the preview shows **possible patient details**, ask the reviewer to check those pages; set
+  `acknowledge_phi=true` on `approve` only when they say they checked and it may be published.
+  Approve or reject returns a pending change: the reviewer clicks **Confirm**.
+- Reviewers can record what a **published** document suggests for the registries (a new module,
+  a dose range, a contraindication, an interaction): `review_knowledge_mcp_tspi`
+  `action=propose_registry_change` with `source_id`, `change_type`, `target` (e.g. the module code)
+  and `reason` (what the document supports, with pages). It joins the review queue and changes no
+  registry. `action=registry_worklist` lists accepted ones for the next registry release.
+- `documents_mcp_tspi` `action=library` (with `query`) searches published TSPI knowledge by title.
+
+### Knowledge in plans and analyses
+
+- On the **module step** and in every plan, each module may show **Published TSPI knowledge**:
+  cited passages (title, version, page). It is background and citation only: it never changes the
+  modules or doses. A citation marked *newer version published* or *withdrawn* was true when the
+  plan was made; say so if the doctor relies on it.
+- A **KNOWLEDGE_NOTE** check means a published safety passage names one of the plan's modules and
+  one of the patient's medicines, conditions or allergies. Show it verbatim with the other checks;
+  the doctor acknowledges it like any check. Never acknowledge it for them, and never call it a
+  contraindication unless the registry's safety outcome says so.
+- If the doctor asks about the evidence while building the plan, call `ask_mcp_tspi` with
+  `scope=both` and a question naming the module and the patient's relevant condition or medicine.
+- An analysis summary may cite `[S#]`: list its `summary_sources` (title, version, page) under it.
 
 ---
 

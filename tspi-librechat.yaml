@@ -16,6 +16,12 @@ registration:
 tspi:
   require2FA: false
   defaultRole: patient
+  # M08/M15: the chat's upload routes to the TSPI Brain. Patient documents (the TSPI upload
+  # button) and knowledge documents (tspi_upload_knowledge; each waits for a knowledge reviewer).
+  uploads:
+    enabled: true
+    knowledgeEnabled: true
+    maxBytes: 20971520
 
 # TSPI Digital Twin — clinician chat for TSPI Brain.
 # Day 1: WorkOS login, per-user token passthrough to the TSPI MCP, one locked clinical model spec.
