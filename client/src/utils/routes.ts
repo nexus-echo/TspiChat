@@ -12,6 +12,7 @@ const FULL_PAGE_ROUTES = [
   ['/insights', 'insights'],
   ['/users', 'users'],
   ['/web-search-domains', 'tspi-web-domains'],
+  ['/knowledge', 'tspi-knowledge'],
 ] as const;
 
 export type FullPageRouteId = (typeof FULL_PAGE_ROUTES)[number][1];

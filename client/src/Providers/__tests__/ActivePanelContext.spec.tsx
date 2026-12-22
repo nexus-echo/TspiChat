@@ -81,4 +81,9 @@ describe('resolveActivePanel', () => {
   it('falls back to the only link when active is stale', () => {
     expect(resolveActivePanel('agents', [{ id: 'conversations' }])).toBe('conversations');
   });
+
+  it('falls back when the stored panel is now a link that opens a page', () => {
+    const withPage = [{ id: 'conversations' }, { id: 'tspi-knowledge', onClick: jest.fn() }];
+    expect(resolveActivePanel('tspi-knowledge', withPage)).toBe('conversations');
+  });
 });

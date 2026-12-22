@@ -56,6 +56,11 @@ const loadWebSearchDomainsView = () =>
     Component: m.default,
   }));
 
+const loadKnowledgeView = () =>
+  import('~/components/TspiKnowledge').then((m) => ({
+    Component: m.default,
+  }));
+
 const loadProjectsView = () =>
   import('~/components/Projects').then((m) => ({
     Component: m.ProjectsView,
@@ -177,6 +182,10 @@ export const router = createBrowserRouter(
             {
               path: 'web-search-domains',
               lazy: loadWebSearchDomainsView,
+            },
+            {
+              path: 'knowledge',
+              lazy: loadKnowledgeView,
             },
             {
               path: 'skills/new',
