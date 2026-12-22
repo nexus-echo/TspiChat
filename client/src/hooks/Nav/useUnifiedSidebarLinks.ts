@@ -9,14 +9,12 @@ import type { NavLink } from '~/common';
 import { useGetEndpointsQuery, useGetStartupConfig, useInsightsAccessQuery } from '~/data-provider';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { canManageWebDomains } from '~/components/WebSearchDomains/access';
-import { KnowledgePanel } from '~/components/SidePanel/TspiKnowledge';
+import { canAddKnowledge } from '~/components/TspiKnowledge/access';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
 import { useAuthContext } from '~/hooks';
 import store from '~/store';
 
 const defaultInterface = getConfigDefaults().interface;
-/** TSPI roles that may add documents to TSPI knowledge (the Brain checks propose_knowledge too). */
-const KNOWLEDGE_ROLES = new Set(['clinician', 'reviewer']);
 
 export default function useUnifiedSidebarLinks() {
   const navigate = useNavigate();
@@ -91,19 +89,23 @@ export default function useUnifiedSidebarLinks() {
             },
           }
         : null;
-    /** TSPI (M15): "Add to TSPI knowledge", for doctors and knowledge reviewers. */
-    const knowledgeLink: NavLink | null =
-      startupConfig?.tspiKnowledgeUploads === true &&
-      user?.tspiRole != null &&
-      KNOWLEDGE_ROLES.has(user.tspiRole)
-        ? {
-            title: 'com_tspi_knowledge_title',
-            label: '',
-            icon: LibraryBig,
-            id: 'tspi-knowledge',
-            Component: KnowledgePanel,
-          }
-        : null;
+    /** TSPI (M15): the "Add to TSPI knowledge" page, for doctors and knowledge reviewers. */
+    const knowledgeLink: NavLink | null = canAddKnowledge(
+      user?.tspiRole,
+      startupConfig?.tspiKnowledgeUploads,
+    )
+      ? {
+          title: 'com_tspi_knowledge_title',
+          label: '',
+          icon: LibraryBig,
+          id: 'tspi-knowledge',
+          onClick: () => {
+            if (!location.pathname.startsWith('/knowledge')) {
+              navigate('/knowledge');
+            }
+          },
+        }
+      : null;
     /** TSPI: the Web search domains page, for doctors and knowledge reviewers. */
     const webDomainsLink: NavLink | null = canManageWebDomains(user?.tspiRole)
       ? {

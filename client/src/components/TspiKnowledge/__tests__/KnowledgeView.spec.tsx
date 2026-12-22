@@ -2,41 +2,63 @@ import { createElement } from 'react';
 import { ToastProvider } from '@librechat/client';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
+import { Route, Routes, MemoryRouter } from 'react-router-dom';
 import type { TTspiKnowledgeItem } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
-import KnowledgePanel, { knowledgeForm } from '../KnowledgePanel';
+import KnowledgeView, { knowledgeForm } from '../KnowledgeView';
 
 let mockRole: string | undefined = 'clinician';
 let mockItems: TTspiKnowledgeItem[] = [];
+let mockEnabled = true;
+let mockConfigLoading = false;
 let mockMaxBytes: number | undefined = 1024;
 const mockMutate = jest.fn();
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   useAuthContext: () => ({ user: { id: 'u-1', tspiRole: mockRole } }),
+  useDocumentTitle: () => undefined,
 }));
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }),
 }));
 
+jest.mock('~/components/Chat/Menus/OpenSidebar', () => () => null);
+
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({
-    data: { tspiKnowledgeUploads: true, tspiUploadMaxBytes: mockMaxBytes },
+    data: mockConfigLoading
+      ? undefined
+      : { tspiKnowledgeUploads: mockEnabled, tspiUploadMaxBytes: mockMaxBytes },
+    isLoading: mockConfigLoading,
   }),
   useTspiMyKnowledgeQuery: () => ({ data: { items: mockItems }, isLoading: false, isError: false }),
   useUploadTspiKnowledgeMutation: () => ({ mutate: mockMutate, isLoading: false }),
 }));
 
 const Wrapper = ({ children }: { children: ReactNode }) =>
-  createElement(ToastProvider, null, children);
+  createElement(
+    MemoryRouter,
+    { initialEntries: ['/knowledge'] },
+    createElement(
+      ToastProvider,
+      null,
+      createElement(
+        Routes,
+        null,
+        createElement(Route, { path: '/knowledge', element: children }),
+        createElement(Route, { path: '/c/new', element: 'chat page' }),
+      ),
+    ),
+  );
 
 const pdf = (size = 10) =>
   new File([new Uint8Array(size)], 'formula-k.pdf', { type: 'application/pdf' });
 
 async function fill({ tick = true, file = pdf() } = {}) {
   const user = userEvent.setup();
-  render(<KnowledgePanel />, { wrapper: Wrapper });
+  render(<KnowledgeView />, { wrapper: Wrapper });
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
   await user.upload(input, file);
   await user.type(screen.getByLabelText('com_tspi_knowledge_field_title'), 'Formula K monograph');
@@ -51,11 +73,39 @@ async function fill({ tick = true, file = pdf() } = {}) {
 beforeEach(() => {
   mockRole = 'clinician';
   mockItems = [];
+  mockEnabled = true;
+  mockConfigLoading = false;
   mockMaxBytes = 1024;
   mockMutate.mockReset();
 });
 
-describe('KnowledgePanel', () => {
+describe('KnowledgeView', () => {
+  it('is a page with its own heading', () => {
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'com_tspi_knowledge_title' }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['patient', 'clinic_staff', undefined])('sends %s back to chat', (role) => {
+    mockRole = role;
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(screen.getByText('chat page')).toBeInTheDocument();
+  });
+
+  it('sends everyone back to chat when knowledge uploads are off', () => {
+    mockEnabled = false;
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(screen.getByText('chat page')).toBeInTheDocument();
+  });
+
+  it('waits for the startup config before deciding, so a page reload stays here', () => {
+    mockConfigLoading = true;
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(screen.queryByText('chat page')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
   it('needs a file, a title and the no-patient-details tick before it uploads', async () => {
     await fill({ tick: false });
     const upload = screen.getByRole('button', { name: 'com_tspi_knowledge_upload' });
@@ -121,7 +171,7 @@ describe('KnowledgePanel', () => {
         createdAt: null,
       },
     ];
-    render(<KnowledgePanel />, { wrapper: Wrapper });
+    render(<KnowledgeView />, { wrapper: Wrapper });
     const list = screen.getByRole('list', { name: 'com_tspi_knowledge_mine' });
     expect(list.querySelectorAll('li')).toHaveLength(2);
     expect(screen.getByText('com_tspi_knowledge_stage_review')).toBeInTheDocument();
@@ -131,7 +181,7 @@ describe('KnowledgePanel', () => {
   });
 
   it('shows an empty state with no uploads', () => {
-    render(<KnowledgePanel />, { wrapper: Wrapper });
+    render(<KnowledgeView />, { wrapper: Wrapper });
     expect(screen.getByText('com_tspi_knowledge_none')).toBeInTheDocument();
   });
 });

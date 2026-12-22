@@ -17,7 +17,7 @@ export const useTspiMyKnowledgeQuery = (enabled = true): QueryObserverResult<TMy
       data?.items.some((item) => IN_PROGRESS.has(item.stage)) ? 5000 : false,
   });
 
-/** Upload one knowledge document from the side panel, then refresh the list. */
+/** Upload one knowledge document from the knowledge page, then refresh the list. */
 export const useUploadTspiKnowledgeMutation = (): UseMutationResult<
   TTspiUploadReceipt,
   unknown,
