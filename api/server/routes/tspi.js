@@ -13,6 +13,14 @@ const {
   updateTspiWebDomain,
   uploadTspiDocument,
   uploadTspiKnowledge,
+  deleteTspiKnowledge,
+  reviewTspiKnowledge,
+  previewTspiKnowledge,
+  reindexTspiKnowledge,
+  getTspiKnowledgeQueue,
+  decideTspiKnowledgeReview,
+  requestTspiKnowledgeReview,
+  decideTspiKnowledgeProposal,
   generateCheckAccess,
   createTspiReportPdf,
   createTspiBrainClient,
@@ -169,6 +177,62 @@ router.post(
   checkMCPUse,
   oneFile,
   uploadRoute('knowledge upload', uploadTspiKnowledge),
+);
+
+/**
+ * The knowledge page's review queue, and an uploader's own actions. The Brain decides who may do
+ * what; logic in packages/api/src/tspi/review.ts.
+ */
+const knowledgeRoute = (label, run) => async (req, res) => {
+  try {
+    return res.status(200).json(await run(req));
+  } catch (error) {
+    const { status, body } = tspiActionError(error);
+    logger.warn(`[TSPI knowledge ${label}] ${status} ${body.error}`);
+    return res.status(status).json(body);
+  }
+};
+
+router.use('/knowledge', requireJwtAuth, configMiddleware, checkMCPUse);
+router.get(
+  '/knowledge/review-queue',
+  knowledgeRoute('queue', (req) => getTspiKnowledgeQueue(req.user, actionDeps)),
+);
+router.post(
+  '/knowledge/confirmations/:id',
+  knowledgeRoute('confirm', (req) =>
+    decideTspiKnowledgeReview(req.user, req.params.id, req.body ?? {}, actionDeps),
+  ),
+);
+router.post(
+  '/knowledge/proposals/:id',
+  knowledgeRoute('proposal', (req) =>
+    decideTspiKnowledgeProposal(req.user, req.params.id, req.body ?? {}, actionDeps),
+  ),
+);
+router.get(
+  '/knowledge/:id/preview',
+  knowledgeRoute('preview', (req) => previewTspiKnowledge(req.user, req.params.id, actionDeps)),
+);
+router.post(
+  '/knowledge/:id/review',
+  knowledgeRoute('review', (req) =>
+    reviewTspiKnowledge(req.user, req.params.id, req.body ?? {}, actionDeps),
+  ),
+);
+router.post(
+  '/knowledge/:id/review-request',
+  knowledgeRoute('review request', (req) =>
+    requestTspiKnowledgeReview(req.user, req.params.id, req.body ?? {}, actionDeps),
+  ),
+);
+router.post(
+  '/knowledge/:id/reindex',
+  knowledgeRoute('reindex', (req) => reindexTspiKnowledge(req.user, req.params.id, actionDeps)),
+);
+router.delete(
+  '/knowledge/:id',
+  knowledgeRoute('delete', (req) => deleteTspiKnowledge(req.user, req.params.id, actionDeps)),
 );
 
 /**

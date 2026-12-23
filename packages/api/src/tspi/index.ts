@@ -35,6 +35,17 @@ export type {
   TspiDocumentUploadInput,
   TspiKnowledgeUploadInput,
 } from './upload';
+export {
+  deleteTspiKnowledge,
+  reviewTspiKnowledge,
+  previewTspiKnowledge,
+  reindexTspiKnowledge,
+  getTspiKnowledgeQueue,
+  decideTspiKnowledgeReview,
+  requestTspiKnowledgeReview,
+  decideTspiKnowledgeProposal,
+} from './review';
+export type { TspiKnowledgeInput, TspiKnowledgeReviewInput } from './review';
 export { addTspiWebDomain, listTspiWebDomains, updateTspiWebDomain } from './domains';
 export type { TspiWebDomain, TspiWebDomains, TspiWebDomainInput } from './domains';
 export {

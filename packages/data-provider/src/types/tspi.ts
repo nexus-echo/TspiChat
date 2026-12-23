@@ -102,7 +102,11 @@ export type TTspiUploadReceipt = {
   id: string;
   stage: string;
   duplicate: boolean;
+  /** Where the document TSPI already had stands (knowledge duplicates only). */
+  duplicateState?: TTspiDuplicateState;
 };
+
+export type TTspiDuplicateState = 'published' | 'waiting' | 'rejected';
 
 /** One of the user's own TSPI knowledge uploads (M15 side panel). */
 export type TTspiKnowledgeItem = {
@@ -116,6 +120,86 @@ export type TTspiKnowledgeItem = {
   needsPhiAck: boolean;
   reviewReason: string | null;
   createdAt: string | null;
+};
+
+/** A document that is, or may be, the same work as the one under review. */
+export type TTspiKnowledgeSimilar = {
+  sourceId: string;
+  title: string;
+  version: number;
+  collection: string;
+  /** published | in_review | draft */
+  status: string;
+  /** `exact`: the same file; `near`: repeated passages or the same DOI; `title`: a hint only. */
+  relation: 'exact' | 'near' | 'title';
+  sameDoi: boolean;
+  /** Share (0 to 1) of this document's passages that nearly repeat the other one's. */
+  overlap: number;
+  /** False for curated TSPI files, which an upload cannot replace. */
+  replaceable: boolean;
+};
+
+export type TTspiKnowledgeFinding = { issue: string; detail: string };
+
+/** A knowledge document as a reviewer sees it. */
+export type TTspiKnowledgeQueueItem = TTspiKnowledgeItem & {
+  uploader: string | null;
+  evidenceLevel: string;
+  passages: number;
+  notes: string | null;
+  citation: Record<string, string>;
+  findings: TTspiKnowledgeFinding[];
+  similar: TTspiKnowledgeSimilar[];
+  /** Why reading failed (stage `failed`). */
+  error: string | null;
+};
+
+/** A clinician's or reviewer's suggested change to shared knowledge or a registry. */
+export type TTspiKnowledgeProposal = {
+  id: string;
+  target: string;
+  proposal: string;
+  createdAt: string | null;
+};
+
+export type TTspiKnowledgeQueue = {
+  documents: TTspiKnowledgeQueueItem[];
+  proposals: TTspiKnowledgeProposal[];
+};
+
+/** What a reviewer checks before publishing. */
+export type TTspiKnowledgePreview = {
+  document: TTspiKnowledgeQueueItem;
+  read: {
+    passages: number;
+    pages: number;
+    ocrPages: number;
+    skippedPages: number;
+    embeddingHeld: boolean;
+  };
+  samples: { page: number | null; section: string | null; text: string }[];
+  concepts: { code: string; passages: number }[];
+  /** For a few questions: where this document would rank, and what it would push out. */
+  impact: { query: string; entersAt: number | null; pushedOut: string[] }[];
+};
+
+export type TTspiDuplicateDecision = 'new_version' | 'keep_both';
+
+export type TTspiKnowledgeReview = {
+  decision: 'approve' | 'reject';
+  reason?: string;
+  evidenceLevel?: string;
+  acknowledgePhi?: boolean;
+  duplicateDecision?: TTspiDuplicateDecision;
+  newVersionOf?: string;
+};
+
+/** A decision the Brain has prepared; it applies only when the reviewer confirms it. */
+export type TTspiPendingReview = {
+  confirmationId: string;
+  payloadSha256: string;
+  summary: string;
+  warnings: string[];
 };
 
 /** One site the TSPI web evidence search may return (guideline and agency sites). */

@@ -5,6 +5,10 @@ const mockCreatePdf = jest.fn();
 const mockUploadDocument = jest.fn();
 const mockUploadKnowledge = jest.fn();
 const mockListKnowledge = jest.fn();
+const mockQueue = jest.fn();
+const mockReview = jest.fn();
+const mockDecideReview = jest.fn();
+const mockDeleteKnowledge = jest.fn();
 const mockListDomains = jest.fn();
 const mockAddDomain = jest.fn();
 const mockUpdateDomain = jest.fn();
@@ -17,6 +21,10 @@ jest.mock('@librechat/api', () => ({
   uploadTspiDocument: (...args) => mockUploadDocument(...args),
   uploadTspiKnowledge: (...args) => mockUploadKnowledge(...args),
   listTspiKnowledge: (...args) => mockListKnowledge(...args),
+  getTspiKnowledgeQueue: (...args) => mockQueue(...args),
+  reviewTspiKnowledge: (...args) => mockReview(...args),
+  decideTspiKnowledgeReview: (...args) => mockDecideReview(...args),
+  deleteTspiKnowledge: (...args) => mockDeleteKnowledge(...args),
   listTspiWebDomains: (...args) => mockListDomains(...args),
   addTspiWebDomain: (...args) => mockAddDomain(...args),
   updateTspiWebDomain: (...args) => mockUpdateDomain(...args),
@@ -38,6 +46,7 @@ jest.mock('~/models', () => ({ getRoleByName: jest.fn() }));
 const REPORT_ID = '0f34c5c43a2a499598bef3a73e7aeb54';
 
 const app = express();
+app.use(express.json());
 app.use('/api/tspi', require('./tspi'));
 
 describe('GET /api/tspi/reports/:reportId/pdf', () => {
@@ -141,6 +150,37 @@ describe('GET /api/tspi/knowledge', () => {
     const [user, limits] = mockListKnowledge.mock.calls[0];
     expect(user).toEqual(expect.objectContaining({ id: 'user-1' }));
     expect(limits.knowledge).toBe(true);
+  });
+});
+
+describe('/api/tspi/knowledge review', () => {
+  const { TspiBrainError } = jest.requireActual('@librechat/api');
+
+  it('serves the queue, not a document called review-queue', async () => {
+    mockQueue.mockResolvedValue({ documents: [], proposals: [] });
+    const res = await request(app).get('/api/tspi/knowledge/review-queue');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ documents: [], proposals: [] });
+    expect(mockQueue.mock.calls[0][0]).toEqual(expect.objectContaining({ id: 'user-1' }));
+  });
+
+  it('prepares, then confirms, a decision', async () => {
+    mockReview.mockResolvedValue({ confirmationId: 'c-1' });
+    mockDecideReview.mockResolvedValue({ status: 'confirmed' });
+    const review = { decision: 'reject', reason: 'No source' };
+    const prepared = await request(app).post('/api/tspi/knowledge/s-1/review').send(review);
+    expect(prepared.body).toEqual({ confirmationId: 'c-1' });
+    expect(mockReview.mock.calls[0].slice(1, 3)).toEqual(['s-1', review]);
+    const click = { decision: 'confirm', payloadSha256: 'a' };
+    await request(app).post('/api/tspi/knowledge/confirmations/c-1').send(click);
+    expect(mockDecideReview.mock.calls[0].slice(1, 3)).toEqual(['c-1', click]);
+  });
+
+  it("returns the Brain's refusal code", async () => {
+    mockDeleteKnowledge.mockRejectedValue(new TspiBrainError('forbidden', 403, 'No', 'FORBIDDEN'));
+    const res = await request(app).delete('/api/tspi/knowledge/s-1');
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: 'FORBIDDEN' });
   });
 });
 

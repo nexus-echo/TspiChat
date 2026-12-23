@@ -180,6 +180,7 @@ export type TspiUploadErrorKey =
   | 'com_ui_tspi_upload_attest'
   | 'com_ui_tspi_upload_disabled'
   | 'com_ui_tspi_upload_patient_changed'
+  | 'com_tspi_knowledge_duplicate_other'
   | 'com_ui_tspi_action_forbidden'
   | 'com_ui_tspi_upload_error';
 
@@ -188,6 +189,7 @@ const UPLOAD_ERRORS: Record<string, TspiUploadErrorKey> = {
   unsupported_type: 'com_ui_tspi_upload_type',
   attestation_required: 'com_ui_tspi_upload_attest',
   uploads_disabled: 'com_ui_tspi_upload_disabled',
+  duplicate_waiting: 'com_tspi_knowledge_duplicate_other',
   NO_ACTIVE_PATIENT: 'com_ui_tspi_upload_patient_changed',
   PATIENT_CONTEXT_MISMATCH: 'com_ui_tspi_upload_patient_changed',
 };
