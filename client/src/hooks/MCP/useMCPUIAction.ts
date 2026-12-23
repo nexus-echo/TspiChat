@@ -16,6 +16,7 @@ import {
   tspiUploadErrorKey,
   getAttachmentFilename,
 } from '~/utils/tspi';
+import { DUPLICATE_KEYS } from '~/components/TspiKnowledge/labels';
 import { useOptionalMessagesOperations } from '~/Providers';
 import { getResponseStatus } from '~/utils/errors';
 import useLocalize from '~/hooks/useLocalize';
@@ -160,11 +161,15 @@ export function useMCPUIAction() {
           const receipt = knowledge
             ? await dataService.uploadTspiKnowledge(form)
             : await dataService.uploadTspiDocument(form);
+          const known = knowledge && receipt.duplicate;
+          const sentKey = knowledge
+            ? 'com_ui_tspi_upload_knowledge_sent'
+            : 'com_ui_tspi_upload_document_sent';
           showToast({
             message: localize(
-              knowledge ? 'com_ui_tspi_upload_knowledge_sent' : 'com_ui_tspi_upload_document_sent',
+              known ? DUPLICATE_KEYS[receipt.duplicateState ?? 'published'] : sentKey,
             ),
-            status: 'success',
+            status: known ? 'warning' : 'success',
           });
           ask({
             text: localize(

@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { ToastProvider } from '@librechat/client';
+import { ToastContext } from '@librechat/client';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import { Route, Routes, MemoryRouter } from 'react-router-dom';
@@ -13,6 +13,12 @@ let mockEnabled = true;
 let mockConfigLoading = false;
 let mockMaxBytes: number | undefined = 1024;
 const mockMutate = jest.fn();
+const mockDelete = jest.fn();
+const mockShowToast = jest.fn();
+const mockRequest = jest.fn();
+const mockQueueEnabled = jest.fn();
+
+jest.mock('../ReviewQueue', () => () => 'the queue');
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
@@ -35,6 +41,12 @@ jest.mock('~/data-provider', () => ({
   }),
   useTspiMyKnowledgeQuery: () => ({ data: { items: mockItems }, isLoading: false, isError: false }),
   useUploadTspiKnowledgeMutation: () => ({ mutate: mockMutate, isLoading: false }),
+  useTspiKnowledgeQueueQuery: (enabled: boolean) => {
+    mockQueueEnabled(enabled);
+    return { data: enabled ? { documents: [{}, {}], proposals: [] } : undefined };
+  },
+  useDeleteTspiKnowledgeMutation: () => ({ mutate: mockDelete, isLoading: false }),
+  useRequestTspiKnowledgeReviewMutation: () => ({ mutate: mockRequest, isLoading: false }),
 }));
 
 const Wrapper = ({ children }: { children: ReactNode }) =>
@@ -42,8 +54,8 @@ const Wrapper = ({ children }: { children: ReactNode }) =>
     MemoryRouter,
     { initialEntries: ['/knowledge'] },
     createElement(
-      ToastProvider,
-      null,
+      ToastContext.Provider,
+      { value: { showToast: mockShowToast } },
       createElement(
         Routes,
         null,
@@ -77,6 +89,10 @@ beforeEach(() => {
   mockConfigLoading = false;
   mockMaxBytes = 1024;
   mockMutate.mockReset();
+  mockDelete.mockReset();
+  mockShowToast.mockReset();
+  mockRequest.mockReset();
+  mockQueueEnabled.mockReset();
 });
 
 describe('KnowledgeView', () => {
@@ -140,6 +156,38 @@ describe('KnowledgeView', () => {
     expect(form.get('evidenceLevel')).toBe('unrated');
   });
 
+  it('shows the review queue to reviewers only, and keeps a half-filled form', async () => {
+    render(<KnowledgeView />, { wrapper: Wrapper }).unmount();
+    expect(mockQueueEnabled).toHaveBeenLastCalledWith(false);
+    mockRole = 'reviewer';
+    const user = await fill();
+    expect(screen.queryByText('the queue')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'com_tspi_knowledge_tab_review_count' }));
+    expect(screen.getByText('the queue')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'com_tspi_knowledge_tab_add' }));
+    expect(screen.getByLabelText('com_tspi_knowledge_field_title')).toHaveValue(
+      'Formula K monograph',
+    );
+  });
+
+  it('has no tabs for a doctor', () => {
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['published', 'com_tspi_knowledge_duplicate'],
+    ['waiting', 'com_tspi_knowledge_duplicate_waiting'],
+    ['rejected', 'com_tspi_knowledge_duplicate_rejected'],
+  ])('says where a file TSPI already has stands: %s', async (duplicateState, message) => {
+    mockMutate.mockImplementation((_form, { onSuccess }) =>
+      onSuccess({ duplicate: true, duplicateState }),
+    );
+    const user = await fill();
+    await user.click(screen.getByRole('button', { name: 'com_tspi_knowledge_upload' }));
+    expect(mockShowToast).toHaveBeenCalledWith({ message, status: 'warning' });
+  });
+
   it('refuses a file over the limit before sending', async () => {
     await fill({ file: pdf(4096) });
     expect(screen.getByText('com_ui_tspi_upload_too_large')).toBeInTheDocument();
@@ -178,6 +226,30 @@ describe('KnowledgeView', () => {
     expect(screen.getByText('com_tspi_knowledge_stage_rejected')).toBeInTheDocument();
     expect(screen.getByText('com_tspi_knowledge_phi_flag')).toBeInTheDocument();
     expect(screen.getByText('com_tspi_knowledge_reviewer_note')).toBeInTheDocument();
+  });
+
+  it('asks for another review of a rejected upload, with a note', async () => {
+    mockItems = [
+      {
+        id: 's-2',
+        title: 'Old note',
+        kind: 'doc',
+        version: 1,
+        collection: 'pending',
+        stage: 'rejected',
+        needsPhiAck: false,
+        reviewReason: 'No source',
+        createdAt: null,
+      },
+    ];
+    const user = userEvent.setup();
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    await user.click(screen.getByRole('button', { name: 'com_tspi_knowledge_request_item' }));
+    const send = screen.getByRole('button', { name: 'com_tspi_knowledge_request_send' });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText('com_tspi_knowledge_request_note'), 'Source added');
+    await user.click(send);
+    expect(mockRequest.mock.calls[0][0]).toEqual({ sourceId: 's-2', note: 'Source added' });
   });
 
   it('shows an empty state with no uploads', () => {

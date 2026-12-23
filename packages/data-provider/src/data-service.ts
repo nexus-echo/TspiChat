@@ -2,6 +2,10 @@ import type { AxiosResponse } from 'axios';
 import type {
   TTspiUploadReceipt,
   TTspiKnowledgeItem,
+  TTspiPendingReview,
+  TTspiKnowledgeQueue,
+  TTspiKnowledgeReview,
+  TTspiKnowledgePreview,
   TTspiAdminUserUpdate,
   TTspiAdminUsersResponse,
   TTspiAdminUserMutation,
@@ -947,6 +951,44 @@ export const getTspiMyKnowledge = (): Promise<{ items: TTspiKnowledgeItem[] }> =
 /** tspi_upload_knowledge (M15): a knowledge document, which waits for a knowledge reviewer. */
 export const uploadTspiKnowledge = (data: FormData): Promise<TTspiUploadReceipt> =>
   request.postMultiPart(endpoints.tspiKnowledge(), data);
+
+/** Knowledge reviewers: the documents and proposals waiting for a decision. */
+export const getTspiKnowledgeQueue = (): Promise<TTspiKnowledgeQueue> =>
+  request.get(endpoints.tspiKnowledgeQueue());
+
+export const getTspiKnowledgePreview = (sourceId: string): Promise<TTspiKnowledgePreview> =>
+  request.get(endpoints.tspiKnowledgePreview(sourceId));
+
+/** Prepares a decision; nothing changes until `decideTspiKnowledgeReview` confirms it. */
+export const reviewTspiKnowledge = (
+  sourceId: string,
+  body: TTspiKnowledgeReview,
+): Promise<TTspiPendingReview> => request.post(endpoints.tspiKnowledgeReview(sourceId), body);
+
+export const decideTspiKnowledgeReview = (
+  confirmationId: string,
+  body: { decision: 'confirm' | 'cancel'; payloadSha256: string },
+): Promise<{ status: string }> =>
+  request.post(endpoints.tspiKnowledgeConfirmation(confirmationId), body);
+
+/** The uploader sends a rejected document back to the reviewers. */
+export const requestTspiKnowledgeReview = (
+  sourceId: string,
+  body: { note: string },
+): Promise<{ id: string; stage: string }> =>
+  request.post(endpoints.tspiKnowledgeReviewRequest(sourceId), body);
+
+export const reindexTspiKnowledge = (sourceId: string): Promise<{ id: string }> =>
+  request.post(endpoints.tspiKnowledgeReindex(sourceId), {});
+
+export const deleteTspiKnowledge = (sourceId: string): Promise<{ id: string; stage: string }> =>
+  request.delete(endpoints.tspiKnowledgeDocument(sourceId));
+
+export const decideTspiKnowledgeProposal = (
+  proposalId: string,
+  body: { decision: 'accepted' | 'rejected'; note?: string },
+): Promise<{ id: string; status: string }> =>
+  request.post(endpoints.tspiKnowledgeProposal(proposalId), body);
 
 export const getCodeOutputDownload = async (url: string): Promise<AxiosResponse> => {
   return request.getResponse(url, {

@@ -288,11 +288,18 @@ Always say when a module is provisional.
   used in answers, analyses or plans until it is published. `action=my_knowledge` lists the
   doctor's uploads with their stage and the reviewer's reason.
 - A new version of an existing document: pass its `source_id` as `replaces`.
-- **Knowledge reviewers:** `review_knowledge_mcp_tspi` `action=queue`, then `action=preview` for a
+- **Knowledge reviewers** can do all of this without chat on the **Add to TSPI knowledge** page, tab
+  **Review queue**. In chat: `review_knowledge_mcp_tspi` `action=queue`, then `action=preview` for a
   document before deciding; show what was read, the findings and how search results would change.
   If the preview shows **possible patient details**, ask the reviewer to check those pages; set
   `acknowledge_phi=true` on `approve` only when they say they checked and it may be published.
   Approve or reject returns a pending change: the reviewer clicks **Confirm**.
+- **Duplicates:** a file TSPI already has is not added again, whoever sent it. The queue and preview
+  list `similar` documents. A near copy of a published one is approved only with the reviewer's own
+  choice: `duplicate_decision=new_version` with `new_version_of` (that document's `source_id`), or
+  `keep_both` with a `reason`. Ask them; never choose for them. The same file can only be rejected.
+- A **rejected** document: its uploader can ask for another review on the same page, under
+  **My uploads**.
 - Reviewers can record what a **published** document suggests for the registries (a new module,
   a dose range, a contraindication, an interaction): `review_knowledge_mcp_tspi`
   `action=propose_registry_change` with `source_id`, `change_type`, `target` (e.g. the module code)

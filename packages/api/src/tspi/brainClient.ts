@@ -49,6 +49,14 @@ export interface TspiConfirmation {
   action_type: string;
   summary: string;
   result?: { status?: string; row_version?: number } | null;
+  warnings?: string[];
+  payload_sha256?: string;
+}
+
+/** A 202 answer: a pending change waiting for the user's click. */
+export interface TspiBrainPending {
+  status: string;
+  confirmation: TspiConfirmation;
 }
 
 /** The part of the Brain's `/api/v2/me` the chat reads. */
@@ -91,6 +99,76 @@ export interface TspiBrainKnowledgeSource {
   needs_phi_ack?: boolean;
   review_reason?: string | null;
   created_at?: string | null;
+  duplicate_state?: 'published' | 'waiting' | 'rejected';
+  evidence_level?: string;
+  chunks?: number;
+  notes?: string | null;
+  citation?: Record<string, string>;
+  quality?: TspiBrainFinding[];
+  uploader?: string | null;
+  similar?: TspiBrainSimilar[];
+  job?: { error?: string | null } | null;
+}
+
+export interface TspiBrainFinding {
+  issue?: string;
+  code?: string;
+  detail?: string | null;
+}
+
+export interface TspiBrainSimilar {
+  source_id: string;
+  title: string;
+  version: number;
+  collection: string;
+  status: string;
+  relation: 'exact' | 'near' | 'title';
+  same_doi: boolean;
+  overlap: number;
+  replaceable: boolean;
+}
+
+export interface TspiBrainProposal {
+  id: string;
+  target?: string;
+  proposal?: string;
+  status?: string;
+  created_at?: string | null;
+}
+
+/** The Brain's `GET /api/v2/knowledge/review-queue`. */
+export interface TspiBrainKnowledgeQueue {
+  documents: TspiBrainKnowledgeSource[];
+  proposals: TspiBrainProposal[];
+}
+
+/** The Brain's `GET /api/v2/knowledge/documents/{id}/preview`. */
+export interface TspiBrainKnowledgePreview {
+  source: TspiBrainKnowledgeSource;
+  read?: {
+    chunks?: number;
+    pages_indexed?: number;
+    ocr_pages?: number;
+    scanned_pages_skipped?: number;
+    embedding_held?: boolean;
+  };
+  samples?: { page?: number | null; section?: string | null; text: string }[];
+  similar?: TspiBrainSimilar[];
+  concepts?: { code: string; passages: number }[];
+  retrieval_preview?: {
+    query: string;
+    enters_at?: number | null;
+    pushed_out?: { title?: string }[];
+  }[];
+}
+
+export interface TspiBrainKnowledgeReview {
+  decision: 'approve' | 'reject';
+  reason?: string;
+  evidence_level?: string;
+  acknowledge_phi?: boolean;
+  duplicate_decision?: 'new_version' | 'keep_both';
+  new_version_of?: string;
 }
 
 /** One managed web search site, as the Brain returns it. */
@@ -117,6 +195,18 @@ export function brainUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string | 
   const url = (env.TSPI_BRAIN_URL || '').trim();
   return url ? url.replace(/\/+$/, '') : null;
 }
+
+/** Knowledge refusals the browser explains one by one; others keep the Brain's general code. */
+const KNOWLEDGE_REASONS = new Set([
+  'exact_duplicate',
+  'not_replaceable',
+  'duplicate_since',
+  'phi_ack_required',
+  'duplicate_waiting',
+  'new_version_of_invalid',
+  'duplicate_reason_required',
+  'duplicate_decision_required',
+]);
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256 = /^[0-9a-f]{64}$/i;
@@ -153,6 +243,24 @@ export interface TspiBrainClient {
   uploadKnowledge(file: TspiBrainUpload): Promise<TspiBrainKnowledgeSource>;
   /** The user's own knowledge uploads, newest first, with their stage (M15). */
   listMyKnowledge(limit?: number): Promise<{ items: TspiBrainKnowledgeSource[] }>;
+  /** Knowledge reviewers: what waits for a decision. */
+  getKnowledgeQueue(): Promise<TspiBrainKnowledgeQueue>;
+  /** Knowledge reviewers: what was read and found, and how search would change. */
+  previewKnowledge(sourceId: string): Promise<TspiBrainKnowledgePreview>;
+  /** Knowledge reviewers: prepares a decision, applied by `decideConfirmation`. */
+  reviewKnowledge(sourceId: string, review: TspiBrainKnowledgeReview): Promise<TspiBrainPending>;
+  /** The uploader sends a rejected document back to the reviewers. */
+  requestKnowledgeReview(sourceId: string, note: string): Promise<TspiBrainKnowledgeSource>;
+  /** Knowledge reviewers: read and check a document again. */
+  reindexKnowledge(sourceId: string): Promise<{ id: string }>;
+  /** A reviewer, or the uploader while it waits. */
+  deleteKnowledge(sourceId: string): Promise<TspiBrainKnowledgeSource>;
+  /** Knowledge reviewers: a suggested change to shared knowledge. */
+  decideKnowledgeProposal(
+    proposalId: string,
+    decision: 'accepted' | 'rejected',
+    note?: string,
+  ): Promise<TspiBrainProposal>;
   /** The sites the web evidence search may return, and the list in use now. */
   listWebDomains(): Promise<TspiBrainWebDomains>;
   /** Add a site, or turn a disabled one back on. */
@@ -165,6 +273,8 @@ export interface TspiBrainClient {
 }
 
 const UPLOAD_TIMEOUT_MS = 120_000;
+/** The preview embeds and runs a few searches twice. */
+const PREVIEW_TIMEOUT_MS = 90_000;
 
 function formOf(file: TspiBrainUpload): FormData {
   const form = new FormData();
@@ -222,8 +332,11 @@ export function createTspiBrainClient(
       let problem: string | undefined;
       let detail = res.statusText;
       try {
-        const data = (await res.json()) as { code?: string; detail?: unknown };
+        const data = (await res.json()) as { code?: string; error?: string; detail?: unknown };
         problem = typeof data.code === 'string' ? data.code : undefined;
+        if (typeof data.error === 'string' && KNOWLEDGE_REASONS.has(data.error)) {
+          problem = data.error;
+        }
         if (typeof data.detail === 'string') detail = data.detail;
       } catch {
         // not JSON
@@ -236,6 +349,22 @@ export function createTspiBrainClient(
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     return (await (await send(method, path, body)).json()) as T;
+  }
+
+  /** A call about one row, whose id goes into the path. */
+  async function callOn<T>(
+    method: string,
+    base: string,
+    id: string,
+    suffix = '',
+    body?: unknown,
+    timeoutMs?: number,
+  ): Promise<T> {
+    if (!SAFE_ID.test(id)) {
+      throw new TspiBrainError('invalid', 400, 'Invalid id');
+    }
+    const path = `/api/v2/knowledge/${base}/${encodeURIComponent(id)}${suffix}`;
+    return (await (await send(method, path, body, 'application/json', timeoutMs)).json()) as T;
   }
 
   async function postForm<T>(path: string, file: TspiBrainUpload): Promise<T> {
@@ -295,6 +424,36 @@ export function createTspiBrainClient(
       call<{ items: TspiBrainKnowledgeSource[] }>(
         'GET',
         `/api/v2/knowledge/documents?mine=true&limit=${Math.max(1, Math.min(limit, 50))}`,
+      ),
+    getKnowledgeQueue: () => call<TspiBrainKnowledgeQueue>('GET', '/api/v2/knowledge/review-queue'),
+    previewKnowledge: (sourceId: string) =>
+      callOn<TspiBrainKnowledgePreview>(
+        'GET',
+        'documents',
+        sourceId,
+        '/preview',
+        undefined,
+        PREVIEW_TIMEOUT_MS,
+      ),
+    reviewKnowledge: (sourceId: string, review: TspiBrainKnowledgeReview) =>
+      callOn<TspiBrainPending>('POST', 'documents', sourceId, '/review', review),
+    requestKnowledgeReview: (sourceId: string, note: string) =>
+      callOn<TspiBrainKnowledgeSource>('POST', 'documents', sourceId, '/review-request', { note }),
+    reindexKnowledge: (sourceId: string) =>
+      callOn<{ id: string }>('POST', 'documents', sourceId, '/reindex', {}),
+    deleteKnowledge: (sourceId: string) =>
+      callOn<TspiBrainKnowledgeSource>('DELETE', 'documents', sourceId),
+    decideKnowledgeProposal: (
+      proposalId: string,
+      decision: 'accepted' | 'rejected',
+      note?: string,
+    ) =>
+      callOn<TspiBrainProposal>(
+        'POST',
+        'proposals',
+        proposalId,
+        '/decision',
+        note ? { decision, note } : { decision },
       ),
     listWebDomains: () => call<TspiBrainWebDomains>('GET', '/api/v2/web/domains'),
     addWebDomain: (domain: string, label?: string) =>

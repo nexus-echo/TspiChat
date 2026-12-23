@@ -10,8 +10,8 @@
  * Limits come from `tspi.uploads` in librechat.yaml (`tspiUploadLimits`).
  */
 import type { TTspiConfig } from 'librechat-data-provider';
+import type { TspiBrainKnowledgeSource, TspiBrainUpload } from './brainClient';
 import type { TspiTokenUser } from '../auth/tspiMcpToken';
-import type { TspiBrainUpload } from './brainClient';
 import type { TspiActionDeps } from './actions';
 import { TspiBrainError } from './brainClient';
 import { brainFor } from './actions';
@@ -66,6 +66,8 @@ export interface TspiUploadReceipt {
   id: string;
   stage: string;
   duplicate: boolean;
+  /** Where the knowledge document TSPI already had stands. */
+  duplicateState?: 'published' | 'waiting' | 'rejected';
 }
 
 const DOCUMENT_KINDS = new Set(['lab', 'prescription', 'imaging', 'discharge', 'note', 'other']);
@@ -80,7 +82,7 @@ const KNOWLEDGE_KINDS = new Set([
   'doc',
 ]);
 const COLLECTIONS = new Set(['approved', 'external']);
-const EVIDENCE_LEVELS = new Set([
+export const EVIDENCE_LEVELS: Set<string> = new Set([
   'registry',
   'official',
   'monograph',
@@ -107,7 +109,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const invalid = (message: string, problem?: string) =>
   new TspiBrainError('invalid', 400, message, problem);
 
-const optionalText = (value: unknown, max: number, field: string): string | undefined => {
+export const optionalText = (value: unknown, max: number, field: string): string | undefined => {
   if (value === undefined || value === null || value === '') {
     return undefined;
   }
@@ -117,7 +119,7 @@ const optionalText = (value: unknown, max: number, field: string): string | unde
   return value.trim() || undefined;
 };
 
-const oneOf = (value: unknown, allowed: Set<string>, field: string): string | undefined => {
+export const oneOf = (value: unknown, allowed: Set<string>, field: string): string | undefined => {
   if (value === undefined || value === null || value === '') {
     return undefined;
   }
@@ -272,6 +274,7 @@ export async function uploadTspiKnowledge(
     id: source.id,
     stage: source.stage ?? 'queued',
     duplicate: source.duplicate === true,
+    ...(source.duplicate_state ? { duplicateState: source.duplicate_state } : {}),
   };
 }
 
@@ -303,8 +306,13 @@ export async function listTspiKnowledge(
     );
   }
   const brain = await brainFor(user, undefined, deps, { optionalConversation: true });
-  const { items } = await brain.listMyKnowledge(20);
-  return (items ?? []).map((s) => ({
+  const { items } = await brain.listMyKnowledge(50);
+  return (items ?? []).map(toKnowledgeItem);
+}
+
+/** The Brain's knowledge source as the browser gets it. */
+export function toKnowledgeItem(s: TspiBrainKnowledgeSource): TspiKnowledgeItem {
+  return {
     id: s.id,
     title: s.title ?? '',
     kind: s.kind ?? 'doc',
@@ -314,7 +322,7 @@ export async function listTspiKnowledge(
     needsPhiAck: s.needs_phi_ack === true,
     reviewReason: s.review_reason ?? null,
     createdAt: s.created_at ?? null,
-  }));
+  };
 }
 
 function upload(

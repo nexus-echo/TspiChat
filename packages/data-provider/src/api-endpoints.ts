@@ -449,6 +449,29 @@ export const tspiDocuments = () => `${BASE_URL}/api/tspi/documents`;
 
 export const tspiKnowledge = () => `${BASE_URL}/api/tspi/knowledge`;
 
+export const tspiKnowledgeDocument = (sourceId: string) =>
+  `${tspiKnowledge()}/${encodeURIComponent(sourceId)}`;
+
+export const tspiKnowledgeQueue = () => `${tspiKnowledge()}/review-queue`;
+
+export const tspiKnowledgePreview = (sourceId: string) =>
+  `${tspiKnowledgeDocument(sourceId)}/preview`;
+
+export const tspiKnowledgeReview = (sourceId: string) =>
+  `${tspiKnowledgeDocument(sourceId)}/review`;
+
+export const tspiKnowledgeReviewRequest = (sourceId: string) =>
+  `${tspiKnowledgeDocument(sourceId)}/review-request`;
+
+export const tspiKnowledgeReindex = (sourceId: string) =>
+  `${tspiKnowledgeDocument(sourceId)}/reindex`;
+
+export const tspiKnowledgeConfirmation = (confirmationId: string) =>
+  `${tspiKnowledge()}/confirmations/${encodeURIComponent(confirmationId)}`;
+
+export const tspiKnowledgeProposal = (proposalId: string) =>
+  `${tspiKnowledge()}/proposals/${encodeURIComponent(proposalId)}`;
+
 export const tspiWebDomains = () => `${BASE_URL}/api/tspi/web-domains`;
 
 export const tspiWebDomain = (domain: string) =>

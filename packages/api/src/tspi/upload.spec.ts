@@ -1,8 +1,6 @@
 import { generateKeyPairSync } from 'crypto';
-import type { TspiActionDeps } from './actions';
 import type { TspiUploadFile, TspiUploadLimits } from './upload';
-import { resetTspiMcpTokenCache } from '../auth/tspiMcpToken';
-import { createTspiBrainClient, TspiBrainError } from './brainClient';
+import type { TspiActionDeps } from './actions';
 import {
   safeFilename,
   tspiUploadLimits,
@@ -11,6 +9,8 @@ import {
   uploadTspiKnowledge,
   TSPI_UPLOAD_DEFAULT_MAX_BYTES,
 } from './upload';
+import { createTspiBrainClient, TspiBrainError } from './brainClient';
+import { resetTspiMcpTokenCache } from '../auth/tspiMcpToken';
 import { tspiActionError } from './actions';
 
 const { privateKey } = generateKeyPairSync('ed25519');
@@ -305,7 +305,7 @@ describe('the knowledge side panel', () => {
         }),
     };
     const items = await listTspiKnowledge(user, ON, deps);
-    expect(urls).toEqual(['https://brain.test/api/v2/knowledge/documents?mine=true&limit=20']);
+    expect(urls).toEqual(['https://brain.test/api/v2/knowledge/documents?mine=true&limit=50']);
     expect(items).toEqual([
       {
         id: 's-1',
