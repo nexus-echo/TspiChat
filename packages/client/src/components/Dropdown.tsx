@@ -4,6 +4,7 @@ import { matchSorter } from 'match-sorter';
 import * as Select from '@ariakit/react/select';
 import * as Combobox from '@ariakit/react/combobox';
 import type { Option } from '~/common';
+import { useNestedPopoverStyle } from './OriginalDialog';
 import { fieldControl } from './Field';
 import { cn } from '~/utils/';
 import './Dropdown.css';
@@ -69,6 +70,7 @@ const Dropdown: React.FC<DropdownProps> = ({
 }) => {
   const valueId = `${useId()}value`;
   const [searchValue, setSearchValue] = useState('');
+  const nestedStyle = useNestedPopoverStyle();
 
   const handleChange = (value: string) => {
     onChange(value);
@@ -189,6 +191,7 @@ const Dropdown: React.FC<DropdownProps> = ({
         portal={portal}
         portalElement={portalElement}
         store={selectProps}
+        style={nestedStyle}
         className={cn(
           // `className` sizes the TRIGGER only (applied above on Select.Select).
           // Forwarding it here too meant a caller's trigger height (e.g. `h-10`)

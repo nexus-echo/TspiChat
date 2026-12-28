@@ -9,6 +9,7 @@ import KnowledgeView, { knowledgeForm } from '../KnowledgeView';
 
 let mockRole: string | undefined = 'clinician';
 let mockItems: TTspiKnowledgeItem[] = [];
+let mockChatRole = 'USER';
 let mockEnabled = true;
 let mockConfigLoading = false;
 let mockMaxBytes: number | undefined = 1024;
@@ -22,7 +23,7 @@ jest.mock('../ReviewQueue', () => () => 'the queue');
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
-  useAuthContext: () => ({ user: { id: 'u-1', tspiRole: mockRole } }),
+  useAuthContext: () => ({ user: { id: 'u-1', tspiRole: mockRole, role: mockChatRole } }),
   useDocumentTitle: () => undefined,
 }));
 
@@ -84,6 +85,7 @@ async function fill({ tick = true, file = pdf() } = {}) {
 
 beforeEach(() => {
   mockRole = 'clinician';
+  mockChatRole = 'USER';
   mockItems = [];
   mockEnabled = true;
   mockConfigLoading = false;
@@ -168,6 +170,15 @@ describe('KnowledgeView', () => {
     expect(screen.getByLabelText('com_tspi_knowledge_field_title')).toHaveValue(
       'Formula K monograph',
     );
+  });
+
+  it.each(['clinician', 'patient', undefined])('shows the queue to a chat admin (%s)', (role) => {
+    mockRole = role;
+    mockChatRole = 'ADMIN';
+    render(<KnowledgeView />, { wrapper: Wrapper });
+    expect(
+      screen.getByRole('tab', { name: 'com_tspi_knowledge_tab_review_count' }),
+    ).toBeInTheDocument();
   });
 
   it('has no tabs for a doctor', () => {

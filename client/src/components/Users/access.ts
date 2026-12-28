@@ -45,6 +45,12 @@ export function draftFromUser(user: TTspiAdminUser): AccessDraft {
   };
 }
 
+/** The draft with `platform_admin` added or removed. */
+export const withPlatformAdmin = (draft: AccessDraft, admin: boolean): AccessDraft => {
+  const others = draft.platformRoles.filter((role) => role !== 'platform_admin');
+  return { ...draft, platformRoles: admin ? [...others, 'platform_admin'].sort() : others };
+};
+
 /** The Brain's lookup for a chat clinic value: its legacy name first, then its code. */
 export function findClinic(
   clinics: TTspiAdminClinic[],

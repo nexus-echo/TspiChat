@@ -31,6 +31,7 @@ import {
   chatDraftFromUser,
   toggleCapability,
   withMembershipRole,
+  withPlatformAdmin,
   roleOrClinicChanged,
 } from './access';
 import { useUpdateTspiAdminUserMutation } from '~/data-provider';
@@ -193,9 +194,12 @@ export default function UserDialog({
   /** Option B: a role or clinic change redraws the Brain section from the role's template, so
    * what the dialog shows is what the save leaves behind. */
   const updateChat = (next: ChatDraft) => {
+    /** Keeps an unsaved chat-admin change when the role redraws the Brain section. */
+    const keepAdmin = (draft: AccessDraft): AccessDraft =>
+      next.chatAdmin === user.chatAdmin ? draft : withPlatformAdmin(draft, next.chatAdmin);
     setChat(next);
     if (!vocab || !roleOrClinicChanged(user, next)) {
-      setAccess(draftFromUser(user));
+      setAccess(keepAdmin(draftFromUser(user)));
       setNewClinic(null);
       return;
     }
@@ -206,8 +210,15 @@ export default function UserDialog({
       clinics,
       vocab.defaultCapabilities,
     );
-    setAccess(preview.draft);
+    setAccess(keepAdmin(preview.draft));
     setNewClinic(preview.newClinic);
+  };
+
+  /** A chat admin is a platform admin in the Brain too, so the two change together; the checkbox
+   * below shows it, and can still be changed before saving. */
+  const setChatAdmin = (chatAdmin: boolean) => {
+    setChat({ ...chat, chatAdmin });
+    setAccess((current) => withPlatformAdmin(current, chatAdmin));
   };
 
   const setMembership = (code: string, next: TTspiAdminMembershipInput | null) =>
@@ -279,7 +290,7 @@ export default function UserDialog({
             aria-labelledby={`${fieldId}-admin`}
             checked={chat.chatAdmin}
             disabled={isSelf}
-            onCheckedChange={(checked) => setChat({ ...chat, chatAdmin: checked })}
+            onCheckedChange={setChatAdmin}
           />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -366,7 +377,11 @@ export default function UserDialog({
                       id={id}
                       aria-labelledby={`${id}-label`}
                       checked={access.platformRoles.includes(role)}
-                      disabled={isSelf && role === 'platform_admin'}
+                      disabled={
+                        isSelf &&
+                        role === 'platform_admin' &&
+                        (user.brain?.platformRoles.includes(role) ?? false)
+                      }
                       onCheckedChange={(checked) =>
                         setAccess((current) => ({
                           ...current,

@@ -6,6 +6,7 @@ import {
   chatDraftFromUser,
   toggleCapability,
   withMembershipRole,
+  withPlatformAdmin,
 } from '../access';
 
 const DEFAULTS = {
@@ -176,5 +177,15 @@ describe('buildUpdate', () => {
     expect(buildUpdate(user, chatDraftFromUser(user), access, null)).toEqual({
       brain: { platformRoles: ['auditor', 'platform_admin'] },
     });
+  });
+});
+
+describe('withPlatformAdmin', () => {
+  const draft = { platformRoles: ['knowledge_reviewer'], memberships: [], licenseVerified: true };
+
+  it('adds and removes only platform_admin, once', () => {
+    const admin = withPlatformAdmin(withPlatformAdmin(draft, true), true);
+    expect(admin.platformRoles).toEqual(['knowledge_reviewer', 'platform_admin']);
+    expect(withPlatformAdmin(admin, false)).toEqual(draft);
   });
 });

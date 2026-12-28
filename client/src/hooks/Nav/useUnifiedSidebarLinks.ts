@@ -90,10 +90,7 @@ export default function useUnifiedSidebarLinks() {
           }
         : null;
     /** TSPI (M15): the "Add to TSPI knowledge" page, for doctors and knowledge reviewers. */
-    const knowledgeLink: NavLink | null = canAddKnowledge(
-      user?.tspiRole,
-      startupConfig?.tspiKnowledgeUploads,
-    )
+    const knowledgeLink: NavLink | null = canAddKnowledge(user, startupConfig?.tspiKnowledgeUploads)
       ? {
           title: 'com_tspi_knowledge_title',
           label: '',
@@ -152,8 +149,7 @@ export default function useUnifiedSidebarLinks() {
 
     return [conversationLink, ...withUsers(nextLinks)];
   }, [
-    user?.role,
-    user?.tspiRole,
+    user,
     startupConfig?.tspiKnowledgeUploads,
     insightsAccess?.access,
     insightsFeatureEnabled,
