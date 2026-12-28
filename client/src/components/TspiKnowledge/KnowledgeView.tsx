@@ -105,8 +105,8 @@ export default function KnowledgeView() {
   const isSmallScreen = useMediaQuery('(max-width: 768px)');
   const { data: startupConfig, isLoading: isConfigLoading } = useGetStartupConfig();
   const fileInput = useRef<HTMLInputElement>(null);
-  const allowed = canAddKnowledge(user?.tspiRole, startupConfig?.tspiKnowledgeUploads);
-  const isReviewer = canReviewKnowledge(user?.tspiRole);
+  const allowed = canAddKnowledge(user, startupConfig?.tspiKnowledgeUploads);
+  const isReviewer = canReviewKnowledge(user);
   const [params, setParams] = useSearchParams();
   const tab = isReviewer && params.get('tab') === 'review' ? 'review' : 'add';
   const maxBytes = startupConfig?.tspiUploadMaxBytes ?? DEFAULT_MAX_BYTES;

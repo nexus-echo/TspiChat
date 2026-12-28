@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { HoverCard, HoverCardContent, HoverCardPortal, HoverCardTrigger } from '../HoverCard';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../Select';
 import { OGDialog, OGDialogContent } from '../OriginalDialog';
+import Dropdown from '../Dropdown';
 
 /**
  * A portaled popover lands beside the dialog in the DOM, not inside it, so its
@@ -45,6 +46,30 @@ function HelpHoverCard() {
     </HoverCard>
   );
 }
+
+describe('Dropdown inside a dialog', () => {
+  const options = ['clinician', 'reviewer'];
+  const open = () => {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Role' }));
+    return screen.getByRole('listbox', { hidden: true });
+  };
+
+  it('opens its options above the dialog', () => {
+    render(
+      <OGDialog open>
+        <OGDialogContent>
+          <Dropdown value="clinician" options={options} ariaLabel="Role" onChange={() => {}} />
+        </OGDialogContent>
+      </OGDialog>,
+    );
+    expect(zIndexOf(open())).toBeGreaterThan(DIALOG_CONTENT_Z_INDEX);
+  });
+
+  it('keeps its own layer on a page', () => {
+    render(<Dropdown value="clinician" options={options} ariaLabel="Role" onChange={() => {}} />);
+    expect(open().style.zIndex).toBe('');
+  });
+});
 
 describe('portaled popovers inside a dialog', () => {
   it('opens a select above the dialog content it belongs to', () => {

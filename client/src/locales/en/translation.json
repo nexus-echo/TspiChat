@@ -2840,7 +2840,7 @@
   "com_tspi_knowledge_error_version": "That document can no longer be replaced. Check the document again.",
   "com_tspi_knowledge_error_reason": "Say why both documents should be kept.",
   "com_tspi_knowledge_error_decision": "This nearly repeats a published document. Choose what should happen.",
-  "com_tspi_knowledge_error_forbidden": "Only a knowledge reviewer can do this. Ask a TSPI admin to check your role.",
+  "com_tspi_knowledge_error_forbidden": "Only a knowledge reviewer or platform admin can do this. Ask an admin to check your Brain access on the Users page.",
   "com_tspi_knowledge_error_changed": "This document changed in the meantime. Check it again.",
   "com_tspi_knowledge_error_expired": "The decision expired before it was confirmed. Decide again.",
   "com_tspi_knowledge_error_generic": "That did not work. Try again.",
